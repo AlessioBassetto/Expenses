@@ -1,0 +1,30 @@
+# Controllo a ogni push su main e a ogni pull request: test, lint e build di prova.
+# Non usa secret e non pubblica nulla.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Test, lint e build di debug
+        run: ./gradlew --no-daemon --stacktrace :engine:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug

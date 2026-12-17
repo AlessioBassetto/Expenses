@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.ProcessLifecycleOwner
 import it.alessiobassetto.expenses.notifications.BackgroundWork
 import it.alessiobassetto.expenses.notifications.Notifications
+import it.alessiobassetto.expenses.update.UpdateSchedule
 import it.alessiobassetto.expenses.widget.WidgetUpdater
 
 class ExpensesApp : Application() {
@@ -18,5 +19,6 @@ class ExpensesApp : Application() {
         Notifications.createChannels(this)
         WidgetUpdater.start(this, container)
         BackgroundWork.ensureScheduled(this, container)
+        UpdateSchedule.ensure(this, container)
     }
 }

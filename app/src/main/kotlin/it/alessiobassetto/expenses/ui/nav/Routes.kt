@@ -35,6 +35,7 @@ import java.time.YearMonth
 @Serializable data object MistakeWallRoute : Route
 @Serializable data object CategoriesRoute : Route
 @Serializable data object BackupRoute : Route
+@Serializable data object UpdatesRoute : Route
 
 enum class Tab(val route: Route, val title: String) {
     DASHBOARD(DashboardRoute, "Dashboard"),
@@ -87,6 +88,7 @@ object DeepLinks {
     const val ALERTS = "alerts"
     const val SALARY = "salary"
     const val BACKUP = "backup"
+    const val UPDATES = "updates"
 
     /** Chiave stabile di un avviso: tipo, sorgente e data di scadenza. */
     fun alertKey(kind: AlertKind, sourceId: Long, dueDate: LocalDate): String = "${kind.name}:$sourceId:$dueDate"
@@ -113,6 +115,7 @@ object DeepLinks {
             ALERTS -> AlertsRoute(focus = extras.getString(EXTRA_ALERT))
             SALARY -> SalaryRoute(month = extras.getString(EXTRA_MONTH))
             BACKUP -> BackupRoute
+            UPDATES -> UpdatesRoute
             else -> null
         }
     }

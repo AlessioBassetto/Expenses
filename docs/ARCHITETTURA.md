@@ -251,9 +251,9 @@ Barra inferiore: **Dashboard / Movimenti / + Rapido / Debiti & Fondo / Dura Real
 |---|---|---|
 | `DailyAlertsWorker` | Ogni giorno all'ora scelta (predefinita 09:00) | Registra gli addebiti automatici scaduti (senza duplicati); invia **una sola notifica raggruppata** per le scadenze nel giorno di preavviso e nel giorno di scadenza; ricorda lo stipendio |
 | `MidnightWidgetWorker` | Subito dopo mezzanotte | Aggiorna i widget e si riprogramma per la notte dopo |
-| Controllo aggiornamenti | Solo se attivato, settimanale, solo con rete | Vedi §12 |
+| `UpdateCheckWorker` | Solo se attivato: gira ogni giorno, contatta GitHub al massimo una volta a settimana | Vedi §12 e §21 |
 
-WorkManager si riprogramma da solo dopo un riavvio. Canali di notifica: "Stipendio", "Scadenze", "Backup" ("Aggiornamenti" arriva con la Fase 4). Permesso `POST_NOTIFICATIONS` chiesto al primo avvio.
+WorkManager si riprogramma da solo dopo un riavvio. Canali di notifica: "Stipendio", "Scadenze", "Backup", "Aggiornamenti" (solo con il controllo settimanale attivo). Permesso `POST_NOTIFICATIONS` chiesto al primo avvio.
 
 ## 12. Aggiornamenti dal cloud (GitHub Releases)
 
@@ -262,7 +262,7 @@ Il repository è pubblico, quindi l'API delle Release funziona senza token.
 - **Flusso**: lettura dell'ultima Release → confronto versione → download dell'APK con verifica SHA-256 → installer di sistema.
 - **Protezione**: Android installa l'aggiornamento solo se è firmato con la stessa chiave dell'app già installata, e conserva tutti i dati.
 - **Permessi**: `INTERNET` e `REQUEST_INSTALL_PACKAGES` sono dichiarati per questa sola funzione. Con il controllo spento l'app non apre alcuna connessione.
-- **Release automatiche** con GitHub Actions al push di un tag `vX.Y.Z` (Fase 4). Il keystore va nei Secrets, oppure si firma sul PC.
+- **Release automatiche** con GitHub Actions al push di un tag `vX.Y.Z`. Il keystore va nei Secrets, oppure si firma sul PC. Realizzazione nel §21.
 
 ## 13. Backup e ripristino (invariato, più le nuove tabelle)
 
@@ -307,7 +307,8 @@ Escluse di proposito: Hilt, Retrofit/OkHttp, Firebase e qualunque analytics, lib
 - **Motore** (Fase 2): ultimo giorno lavorativo (festività fisse, Pasqua e Pasquetta, 4 ottobre dal 2026, patrono); ricorrenze (31 nei mesi corti, una tantum, posticipate, saltate, scadute); urgenza e copertura; cascata stipendio con stipendio insufficiente, quota sospesa o rettificata; spese da 0,01 €; prestiti interni parzialmente rientrati; contenuto del widget e testi "oggi / domani / tra N giorni".
 - **App**: transazioni di "Segna come pagato" e "Registra stipendio" (tutto o niente, nessun duplicato); cancellare il movimento riapre la scadenza; backup e ripristino delle nuove tabelle.
 - **Fase 3**: addebiti automatici (una volta sola, mai lo storico precedente alla creazione); regole delle notifiche (giorni chiave, preavviso per voce, stipendio, promemoria backup); scoperto calcolato solo sulla parte non coperta dal saldo.
-- **Widget e notifiche**: verifica sul telefono reale nella checklist della Fase 4.
+- **Fase 4**: confronto versioni e versionCode, lettura della release di GitHub, URL consentiti, checksum, download verificato con un server finto.
+- **Widget, notifiche, biometria, installazione degli aggiornamenti**: verifica sul telefono reale con `docs/CHECKLIST_TELEFONO.md`.
 
 ## 17. Impatto sul codice della Fase 1
 
@@ -398,6 +399,37 @@ Tutte nel modulo `:engine`, coperte da test. L'app le usa tramite `domain/` (`Ca
 
 **Lavoro in background**: catene WorkManager a esecuzione singola che si riprogrammano da sole (`KEEP` all'avvio, `REPLACE` quando cambia l'ora, `APPEND_OR_REPLACE` dal lavoro stesso). Nessun vincolo di rete.
 
-**Permessi**: `POST_NOTIFICATIONS` e `USE_BIOMETRIC` (con `USE_FINGERPRINT`, aggiunto dalla libreria per i telefoni più vecchi), più quelli che WorkManager e Glance aggiungono da soli (`WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`). Nessun permesso di rete: `ACCESS_NETWORK_STATE`, portato da WorkManager, è rimosso dal manifest. `INTERNET` arriverà solo con il controllo aggiornamenti della Fase 4.
+**Permessi**: `POST_NOTIFICATIONS` e `USE_BIOMETRIC` (con `USE_FINGERPRINT`, aggiunto dalla libreria per i telefoni più vecchi), più quelli che WorkManager e Glance aggiungono da soli (`WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`). Nessun permesso di rete: `ACCESS_NETWORK_STATE`, portato da WorkManager, è rimosso dal manifest. `INTERNET` è arrivato con la Fase 4, solo per il controllo aggiornamenti (§21).
 
-**Rimandato alla Fase 4**: controllo aggiornamenti da GitHub Releases, firma dell'APK, verifica di widget, scorciatoia e notifiche su un telefono reale.
+**Passato alla Fase 4** (§21): controllo aggiornamenti da GitHub Releases, firma dell'APK, checklist di widget, scorciatoia e notifiche sul telefono reale.
+
+## 21. Fase 4: firma, release e aggiornamenti
+
+**Versione**: un solo valore, `expenses.versionName` in `gradle.properties` (MAJOR.MINOR.PATCH, con MINOR e PATCH fino a 99). Il `versionCode` vale MAJOR·10000 + MINOR·100 + PATCH, quindi cresce da solo a ogni versione; un test controlla che `BuildConfig` e il calcolo dell'app coincidano.
+
+**Firma di release**: il `signingConfig` legge `keystore.properties` nella radice (ignorato da git; modello in `keystore.properties.example`) oppure le variabili `EXPENSES_KEYSTORE_FILE`, `EXPENSES_KEYSTORE_PASSWORD`, `EXPENSES_KEY_ALIAS`, `EXPENSES_KEY_PASSWORD`. Senza nessuna delle due la release esce non firmata; con una configurazione a metà la build si ferma dicendo cosa manca.
+
+**Workflow** (`.github/workflows/`)
+- `ci.yml`: a ogni push su `main` e a ogni pull request esegue i test del motore e dell'app, il lint e la build di debug. Nessun secret.
+- `release.yml`: al push di un tag `vX.Y.Z` controlla che il tag coincida con `expenses.versionName`, decodifica il keystore dai Secrets in una cartella temporanea del runner, esegue i test, compila e firma, verifica la firma con `apksigner`, pubblica la release con `Expenses-vX.Y.Z.apk` e `Expenses-vX.Y.Z.apk.sha256` e infine cancella il keystore. Il token ha solo `contents: write`.
+
+**Aggiornamenti nell'app** (package `update/`, l'unico codice che usa la rete)
+
+| Passo | Dettaglio |
+|---|---|
+| Controllo | `GET https://api.github.com/repos/{expenses.updateRepo}/releases/latest`, senza token, con User-Agent `Expenses-Android/<versione>`. Bozze e anteprime ignorate. |
+| Confronto | Versionamento semantico (`1.2.0 > 1.2.0-beta.1 > 1.1.9`), prefisso `v` facoltativo. |
+| Download | Solo HTTPS e solo `github.com`, `api.github.com`, `*.githubusercontent.com`, controllati anche dopo i redirect; al massimo 200 MB; SHA-256 calcolato durante il download. |
+| Checksum | Il `digest` che GitHub calcola per ogni allegato; in mancanza, il file `.sha256` della release; senza nessuno dei due non si installa. Un file diverso o troncato viene cancellato. |
+| Verifica dell'APK | Stesso `packageName`, `versionCode` maggiore, certificato di firma uguale a quello installato (è ammessa la rotazione della chiave). |
+| Installazione | `PackageInstaller` con conferma dell'utente sempre richiesta; la risposta arriva a un receiver non esportato; il file scaricato si cancella subito dopo. |
+
+- Permessi aggiunti: `INTERNET` e `REQUEST_INSTALL_PACKAGES`. `network_security_config`: niente HTTP in chiaro, solo certificati di sistema.
+- "Installa app sconosciute" si concede una volta dalle impostazioni di Android; la schermata lo rilegge quando ci si torna.
+- **Controllo settimanale**, spento di default: un lavoro periodico giornaliero che esiste solo con l'opzione attiva e contatta GitHub se l'ultimo controllo con risposta (anche "nessuna release") ha più di 7 giorni; senza rete riprova il giorno dopo. Attivandolo, il primo controllo parte subito. Una versione nuova produce una sola notifica (canale "Aggiornamenti"), che apre la schermata.
+- Lo stato (controllo, download, installazione) vive in `UpdateManager` dentro l'`AppContainer`: il download prosegue anche cambiando schermata.
+- Nuove impostazioni del dispositivo (DataStore, fuori dal backup): controllo automatico, ultimo controllo con risposta di GitHub, ultima versione notificata.
+
+**Test**: confronto versioni e versionCode; lettura della release (APK, checksum, bozze, host estranei, allegati non completati); URL consentiti; cadenza settimanale e notifica unica; checksum da GitHub e da file `sha256sum`; download verificato con un server finto (file alterato, troncato, troppo grande, release senza checksum).
+
+**Prove sul telefono**: `docs/CHECKLIST_TELEFONO.md`.

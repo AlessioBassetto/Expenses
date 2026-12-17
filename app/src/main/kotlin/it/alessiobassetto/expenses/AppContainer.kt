@@ -19,6 +19,10 @@ import it.alessiobassetto.expenses.domain.RealityService
 import it.alessiobassetto.expenses.data.prefs.DevicePrefs
 import it.alessiobassetto.expenses.security.AppLock
 import it.alessiobassetto.expenses.ui.common.MessageCenter
+import it.alessiobassetto.expenses.update.AppVersion
+import it.alessiobassetto.expenses.update.GitHubHttp
+import it.alessiobassetto.expenses.update.GitHubReleases
+import it.alessiobassetto.expenses.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,6 +73,17 @@ class AppContainer(
     val prefs by lazy { DevicePrefs(appContext) }
     val messages = MessageCenter()
     val appLock by lazy { AppLock(prefs, appScope) }
+
+    /** Aggiornamenti da GitHub Releases: l'unico punto dell'app che usa la rete, e solo su richiesta. */
+    val updates by lazy {
+        UpdateManager(
+            context = appContext,
+            prefs = prefs,
+            scope = appScope,
+            releases = GitHubReleases(BuildConfig.UPDATE_REPO, GitHubHttp(userAgent = "Expenses-Android/${BuildConfig.VERSION_NAME}")),
+            installed = AppVersion.parse(BuildConfig.VERSION_NAME) ?: AppVersion(0, 0, 0),
+        )
+    }
 
     /**
      * Emette subito e poi a ogni scrittura su qualsiasi tabella: schermate e widget

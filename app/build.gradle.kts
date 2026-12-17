@@ -1,9 +1,48 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+}
+
+// Versione unica in gradle.properties: il versionCode ne deriva, così ogni release è più nuova della precedente.
+val appVersionName: String = providers.gradleProperty("expenses.versionName").get()
+val appVersionCode: Int = run {
+    val parts = Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(appVersionName)?.destructured?.toList()?.map(String::toInt)
+        ?: throw GradleException("expenses.versionName deve essere MAJOR.MINOR.PATCH, non \"$appVersionName\"")
+    val (major, minor, patch) = parts
+    if (minor > 99 || patch > 99) throw GradleException("MINOR e PATCH arrivano al massimo a 99: $appVersionName")
+    major * 10_000 + minor * 100 + patch
+}
+val updateRepo: String = providers.gradleProperty("expenses.updateRepo").get()
+
+/**
+ * Chiavi di firma, MAI nel repository. In locale: keystore.properties nella radice del progetto
+ * (ignorato da git). In GitHub Actions: variabili d'ambiente riempite dai Secrets. Senza nessuna
+ * delle due la build di release resta non firmata (app-release-unsigned.apk), come prima.
+ */
+val releaseSigning: Map<String, String>? = run {
+    val local = Properties()
+    providers.fileContents(rootProject.layout.projectDirectory.file("keystore.properties")).asText.orNull
+        ?.let { local.load(it.reader()) }
+    val sources = linkedMapOf(
+        "storeFile" to "EXPENSES_KEYSTORE_FILE",
+        "storePassword" to "EXPENSES_KEYSTORE_PASSWORD",
+        "keyAlias" to "EXPENSES_KEY_ALIAS",
+        "keyPassword" to "EXPENSES_KEY_PASSWORD",
+    )
+    val values = sources.mapValues { (key, env) ->
+        local.getProperty(key)?.takeIf(String::isNotBlank) ?: providers.environmentVariable(env).orNull?.takeIf(String::isNotBlank)
+    }
+    val missing = values.filterValues { it == null }.keys
+    when {
+        missing.isEmpty() -> values.mapValues { it.value!! }
+        missing.size == values.size -> null
+        else -> throw GradleException("Firma di release incompleta, mancano: ${missing.joinToString()} (keystore.properties o variabili EXPENSES_*)")
+    }
 }
 
 android {
@@ -19,14 +58,27 @@ android {
         applicationId = "it.alessiobassetto.expenses"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseSigning.getValue("storeFile"))
+                storePassword = releaseSigning.getValue("storePassword")
+                keyAlias = releaseSigning.getValue("keyAlias")
+                keyPassword = releaseSigning.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseSigning != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

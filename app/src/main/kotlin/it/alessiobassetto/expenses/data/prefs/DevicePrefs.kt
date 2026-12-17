@@ -19,7 +19,7 @@ import java.io.IOException
 enum class ThemeMode { DARK, LIGHT, SYSTEM }
 
 /**
- * Impostazioni del solo dispositivo: aspetto, blocco, privacy del widget, notifiche.
+ * Impostazioni del solo dispositivo: aspetto, blocco, privacy del widget, notifiche, aggiornamenti.
  * Stanno in DataStore e NON finiscono nel backup (si riconfigurano sul telefono nuovo).
  */
 data class DeviceSettings(
@@ -37,6 +37,11 @@ data class DeviceSettings(
     val notificationsEnabled: Boolean = true,
     val notificationPermissionAsked: Boolean = false,
     val lastBackupAtMillis: Long? = null,
+    /** Controllo settimanale degli aggiornamenti su GitHub: spento finché non lo attivi. */
+    val autoUpdateCheck: Boolean = false,
+    val lastUpdateCheckAtMillis: Long? = null,
+    /** Ultima versione già segnalata con una notifica, per non ripeterla ogni settimana. */
+    val lastNotifiedUpdate: String? = null,
 ) {
     val hasPin: Boolean get() = pinHash != null && pinSalt != null
 
@@ -67,6 +72,9 @@ class DevicePrefs(context: Context) {
     suspend fun setNotificationsEnabled(enabled: Boolean) = set(Keys.NOTIFICATIONS, enabled)
     suspend fun setNotificationPermissionAsked() = set(Keys.NOTIFICATION_ASKED, true)
     suspend fun setLastBackupAt(millis: Long) = set(Keys.LAST_BACKUP, millis)
+    suspend fun setAutoUpdateCheck(enabled: Boolean) = set(Keys.AUTO_UPDATE, enabled)
+    suspend fun setLastUpdateCheckAt(millis: Long) = set(Keys.LAST_UPDATE_CHECK, millis)
+    suspend fun setLastNotifiedUpdate(version: String) = set(Keys.LAST_NOTIFIED_UPDATE, version)
 
     suspend fun setPin(hash: String?, salt: String?) {
         store.edit {
@@ -98,6 +106,9 @@ class DevicePrefs(context: Context) {
         notificationsEnabled = this[Keys.NOTIFICATIONS] ?: true,
         notificationPermissionAsked = this[Keys.NOTIFICATION_ASKED] ?: false,
         lastBackupAtMillis = this[Keys.LAST_BACKUP],
+        autoUpdateCheck = this[Keys.AUTO_UPDATE] ?: false,
+        lastUpdateCheckAtMillis = this[Keys.LAST_UPDATE_CHECK],
+        lastNotifiedUpdate = this[Keys.LAST_NOTIFIED_UPDATE],
     )
 
     private object Keys {
@@ -114,5 +125,8 @@ class DevicePrefs(context: Context) {
         val NOTIFICATIONS = booleanPreferencesKey("notifications_enabled")
         val NOTIFICATION_ASKED = booleanPreferencesKey("notification_permission_asked")
         val LAST_BACKUP = longPreferencesKey("last_backup_at")
+        val AUTO_UPDATE = booleanPreferencesKey("update_auto_check")
+        val LAST_UPDATE_CHECK = longPreferencesKey("update_last_check_at")
+        val LAST_NOTIFIED_UPDATE = stringPreferencesKey("update_last_notified")
     }
 }
