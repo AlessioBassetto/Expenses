@@ -3,13 +3,25 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-        Nessun permesso di rete in questa fase: INTERNET arriverà solo con il
-        controllo aggiornamenti (Fase 3), confinato nel package update/.
+        Nessun permesso di rete: l'app funziona interamente offline. Il controllo manuale e
+        facoltativo degli aggiornamenti da GitHub Releases arriverà nella Fase 4, confinato
+        nel package update/ e disattivabile.
+
+        Permessi: le notifiche locali (Android 13+ lo chiede all'utente, e si può negare); le librerie
+        aggiungono la biometria e quelli di WorkManager per riprogrammare i promemoria dopo un riavvio.
+        Nessuno riguarda la rete: ACCESS_NETWORK_STATE di WorkManager è tolto qui sotto.
 
         allowBackup=false + dataExtractionRules: il database NON viene caricato
         sul backup Google Drive né copiato dal trasferimento automatico tra telefoni.
         L'unico modo per spostare i dati è il backup manuale dell'app.
     -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Aggiunto da WorkManager solo per i lavori che aspettano la rete: qui non ce ne sono. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
+
     <application
         android:name=".ExpensesApp"
         android:allowBackup="false"
@@ -24,11 +36,54 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!--
+            Inserimento rapido: task separato e fuori dai recenti, così "+ Spesa" dal widget o dalla
+            scorciatoia apre solo il tastierino e, chiuso, torna alla Home. Non esportata: scorciatoia e
+            widget la avviano a nome dell'app stessa, nessun'altra app può aprirla.
+        -->
+        <activity
+            android:name=".ui.quickadd.QuickAddActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:label="@string/quick_add_label"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".widget.CompactWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_compact_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_compact_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ExtendedWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_extended_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_extended_info" />
+        </receiver>
     </application>
 </manifest>

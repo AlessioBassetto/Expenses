@@ -1,61 +1,106 @@
 package it.alessiobassetto.expenses
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import it.alessiobassetto.expenses.engine.model.Pot
-import it.alessiobassetto.expenses.engine.money.ItalianFormat
-import it.alessiobassetto.expenses.engine.money.Money
+import androidx.navigation3.runtime.rememberNavBackStack
+import it.alessiobassetto.expenses.security.BiometricUnlock
+import it.alessiobassetto.expenses.ui.AppProviders
+import it.alessiobassetto.expenses.ui.AppRoot
+import it.alessiobassetto.expenses.ui.lock.LockScreen
+import it.alessiobassetto.expenses.ui.nav.DashboardRoute
+import it.alessiobassetto.expenses.ui.nav.DeepLinks
+import it.alessiobassetto.expenses.ui.nav.LocalNav
+import it.alessiobassetto.expenses.ui.nav.Navigator
+import it.alessiobassetto.expenses.ui.nav.Route
+import it.alessiobassetto.expenses.ui.setSecureScreen
 import it.alessiobassetto.expenses.ui.theme.ExpensesTheme
+import kotlinx.coroutines.launch
 
-/**
- * Schermata provvisoria della Fase 1: verifica sul telefono che il database
- * si crei con le 8 categorie e che i saldi si leggano. La vera interfaccia arriva in Fase 3.
- */
 class MainActivity : ComponentActivity() {
+
+    /** Destinazione chiesta da widget o notifica, applicata alla prossima composizione. */
+    private val pendingRoute = mutableStateOf<Route?>(null)
+    private val biometricError = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
         val container = (application as ExpensesApp).container
+        val biometric = BiometricUnlock(
+            this,
+            onSuccess = { biometricError.value = null; container.appLock.unlock() },
+            onError = { biometricError.value = it },
+        )
+        val biometricAvailable = BiometricUnlock.isAvailable(this)
+        if (savedInstanceState == null) pendingRoute.value = DeepLinks.routeFor(intent)
+
         setContent {
-            ExpensesTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    DatabaseStatus(container)
+            val settings by container.prefs.settings.collectAsStateWithLifecycle(initialValue = null)
+            val locked by container.appLock.locked.collectAsStateWithLifecycle()
+            // La pila sta sopra il blocco: dopo lo sblocco si torna dov'eri.
+            val backStack = rememberNavBackStack(DashboardRoute)
+            val context = LocalContext.current
+            val navigator = remember(backStack) { Navigator(backStack, context) }
+            val target = pendingRoute.value
+            LaunchedEffect(target) {
+                if (target != null) {
+                    navigator.open(target)
+                    pendingRoute.value = null
+                }
+            }
+
+            val current = settings
+            if (current == null) {
+                // Impostazioni ancora in caricamento: sfondo del tema scuro predefinito, niente lampo chiaro.
+                ExpensesTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) }
+            } else {
+                LaunchedEffect(current.secureScreen) { setSecureScreen(current.secureScreen) }
+                AppProviders(container, current) {
+                    if (locked && current.lockEnabled) {
+                        LockScreen(current, container.appLock, biometricAvailable, biometric::launch, biometricError.value)
+                    } else {
+                        CompositionLocalProvider(LocalNav provides navigator) {
+                            NotificationPermissionOnce(current.notificationPermissionAsked) {
+                                container.appScope.launch { container.prefs.setNotificationPermissionAsked() }
+                            }
+                            AppRoot(backStack)
+                        }
+                    }
                 }
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        DeepLinks.routeFor(intent)?.let { pendingRoute.value = it }
+    }
 }
 
-@Composable
-private fun DatabaseStatus(container: AppContainer) {
-    val categories by container.categories.observeActive().collectAsStateWithLifecycle(emptyList())
-    val available by container.ledger.observeBalance(Pot.AVAILABLE).collectAsStateWithLifecycle(Money.ZERO)
-    val savings by container.ledger.observeBalance(Pot.SAVINGS).collectAsStateWithLifecycle(Money.ZERO)
-
-    Column(
-        modifier = Modifier.safeDrawingPadding().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Expenses", style = MaterialTheme.typography.headlineMedium)
-        Text("Database locale pronto (Fase 1)", style = MaterialTheme.typography.bodyMedium)
-        Text("Disponibile: ${ItalianFormat.money(available)}")
-        Text("Fondo Risparmio: ${ItalianFormat.money(savings)}")
-        Text("Categorie (${categories.size}):", style = MaterialTheme.typography.titleMedium)
-        categories.forEach { Text("• ${it.name}") }
-    }
+/** Al primo avvio chiede il permesso per le notifiche (Android 13+), una volta sola. */
+@androidx.compose.runtime.Composable
+private fun NotificationPermissionOnce(asked: Boolean, onAsked: () -> Unit) {
+    if (asked || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onAsked() }
+    LaunchedEffect(Unit) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
 }

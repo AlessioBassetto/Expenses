@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Expenses</string>
+    <string name="shortcut_new_expense_short">Nuova spesa</string>
+    <string name="shortcut_new_expense_long">Nuova spesa rapida</string>
+    <string name="quick_add_label">Nuova spesa</string>
+    <string name="widget_compact_name">Expenses · compatto</string>
+    <string name="widget_extended_name">Expenses · esteso</string>
+    <string name="widget_compact_description">Disponibile reale, quanto spendere al giorno, prossima scadenza e + Spesa</string>
+    <string name="widget_extended_description">In più: soldi già prenotati, Fondo, debiti e le prossime scadenze</string>
 </resources>

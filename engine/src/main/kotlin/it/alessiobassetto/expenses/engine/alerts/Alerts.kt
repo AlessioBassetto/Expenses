@@ -95,10 +95,21 @@ data class Commitment(
 
 enum class CoverageStatus { OK, SHORT_WITHIN_30_DAYS, SHORT_WITHIN_7_DAYS }
 
-/** "Soldi già prenotati" nei prossimi 7 e 30 giorni (scaduti compresi) e copertura con il saldo disponibile. */
+/**
+ * "Soldi già prenotati" nei prossimi 7 e 30 giorni (scaduti compresi) e copertura con il saldo disponibile.
+ * Lo scoperto è la parte delle uscite prenotate che il saldo non copre: con un saldo negativo e niente
+ * di prenotato non manca nulla qui (il saldo negativo lo segnala già il budget).
+ */
 data class Coverage(val available: Money, val booked7: Money, val booked30: Money, val status: CoverageStatus) {
-    val shortfall7: Money get() = if (booked7 > available) booked7 - available else Money.ZERO
-    val shortfall30: Money get() = if (booked30 > available) booked30 - available else Money.ZERO
+    val shortfall7: Money get() = uncovered(booked7, available)
+    val shortfall30: Money get() = uncovered(booked30, available)
+
+    companion object {
+        fun uncovered(booked: Money, available: Money): Money {
+            val usable = if (available.isPositive) available else Money.ZERO
+            return if (booked > usable) booked - usable else Money.ZERO
+        }
+    }
 }
 
 /** Uscite programmate di un mese: quelle già pagate e quelle ancora da pagare. */
@@ -175,8 +186,8 @@ object AlertEngine {
         val booked7 = within30.filter { it.effectiveDate <= today.plusDays(7) }.sumOfMoney { it.amount }
         val booked30 = within30.sumOfMoney { it.amount }
         val status = when {
-            available < booked7 -> CoverageStatus.SHORT_WITHIN_7_DAYS
-            available < booked30 -> CoverageStatus.SHORT_WITHIN_30_DAYS
+            Coverage.uncovered(booked7, available).isPositive -> CoverageStatus.SHORT_WITHIN_7_DAYS
+            Coverage.uncovered(booked30, available).isPositive -> CoverageStatus.SHORT_WITHIN_30_DAYS
             else -> CoverageStatus.OK
         }
         return Coverage(available, booked7, booked30, status)

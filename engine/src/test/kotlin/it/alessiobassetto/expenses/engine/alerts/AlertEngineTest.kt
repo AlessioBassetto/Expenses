@@ -114,6 +114,19 @@ class AlertEngineTest {
         assertEquals(CoverageStatus.SHORT_WITHIN_7_DAYS, short7.status)
         assertEquals(booked7 - Money(10_000), short7.shortfall7)
         assertTrue(AlertEngine.commitments(sources, today.plusDays(30)).none { it.kind == AlertKind.INTERNAL_LOAN_REPAYMENT })
+
+        // Saldo negativo: manca tutto il prenotato, non di più (il rosso del saldo lo mostra il budget).
+        val overdraft = AlertEngine.coverage(today, Money(-1_250), sources)
+        assertEquals(CoverageStatus.SHORT_WITHIN_7_DAYS, overdraft.status)
+        assertEquals(booked7, overdraft.shortfall7)
+    }
+
+    @Test
+    fun `saldo negativo senza niente di prenotato non è uno scoperto`() {
+        val empty = AlertEngine.coverage(today, Money(-1_250), AlertSources())
+        assertEquals(CoverageStatus.OK, empty.status)
+        assertEquals(Money.ZERO, empty.shortfall7)
+        assertEquals(Money.ZERO, empty.shortfall30)
     }
 
     @Test

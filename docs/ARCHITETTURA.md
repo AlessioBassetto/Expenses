@@ -204,7 +204,7 @@ Obiettivo, scadenza facoltativa, tetto mensile facoltativo per le spese non esse
 
 ## 8. Widget Home (Jetpack Glance)
 
-Due widget distinti nel selettore di Android, entrambi ridimensionabili (`SizeMode.Responsive`), con tema scuro e variante chiara:
+Due widget distinti nel selettore di Android, entrambi ridimensionabili, con tema scuro e variante chiara. La tabella è il piano iniziale: il contenuto realizzato è descritto nel §20.
 
 | | Compatto (4×2) | Esteso (4×3+) |
 |---|---|---|
@@ -249,11 +249,11 @@ Barra inferiore: **Dashboard / Movimenti / + Rapido / Debiti & Fondo / Dura Real
 
 | Lavoro | Quando | Cosa fa |
 |---|---|---|
-| `DailyAlertsWorker` | Ogni mattina all'ora scelta (predefinita 08:00) | Registra gli addebiti automatici scaduti (senza duplicati); invia **una sola notifica raggruppata** per le scadenze nel giorno di preavviso e nel giorno di scadenza; ricorda lo stipendio |
+| `DailyAlertsWorker` | Ogni giorno all'ora scelta (predefinita 09:00) | Registra gli addebiti automatici scaduti (senza duplicati); invia **una sola notifica raggruppata** per le scadenze nel giorno di preavviso e nel giorno di scadenza; ricorda lo stipendio |
 | `MidnightWidgetWorker` | Subito dopo mezzanotte | Aggiorna i widget e si riprogramma per la notte dopo |
 | Controllo aggiornamenti | Solo se attivato, settimanale, solo con rete | Vedi §12 |
 
-WorkManager si riprogramma da solo dopo un riavvio. Canali di notifica: "Stipendio", "Scadenze", "Backup", "Aggiornamenti". Permesso `POST_NOTIFICATIONS` chiesto al primo avvio.
+WorkManager si riprogramma da solo dopo un riavvio. Canali di notifica: "Stipendio", "Scadenze", "Backup" ("Aggiornamenti" arriva con la Fase 4). Permesso `POST_NOTIFICATIONS` chiesto al primo avvio.
 
 ## 12. Aggiornamenti dal cloud (GitHub Releases)
 
@@ -306,6 +306,7 @@ Escluse di proposito: Hilt, Retrofit/OkHttp, Firebase e qualunque analytics, lib
 
 - **Motore** (Fase 2): ultimo giorno lavorativo (festività fisse, Pasqua e Pasquetta, 4 ottobre dal 2026, patrono); ricorrenze (31 nei mesi corti, una tantum, posticipate, saltate, scadute); urgenza e copertura; cascata stipendio con stipendio insufficiente, quota sospesa o rettificata; spese da 0,01 €; prestiti interni parzialmente rientrati; contenuto del widget e testi "oggi / domani / tra N giorni".
 - **App**: transazioni di "Segna come pagato" e "Registra stipendio" (tutto o niente, nessun duplicato); cancellare il movimento riapre la scadenza; backup e ripristino delle nuove tabelle.
+- **Fase 3**: addebiti automatici (una volta sola, mai lo storico precedente alla creazione); regole delle notifiche (giorni chiave, preavviso per voce, stipendio, promemoria backup); scoperto calcolato solo sulla parte non coperta dal saldo.
 - **Widget e notifiche**: verifica sul telefono reale nella checklist della Fase 4.
 
 ## 17. Impatto sul codice della Fase 1
@@ -359,3 +360,44 @@ Tutte nel modulo `:engine`, coperte da test. L'app le usa tramite `domain/` (`Ca
 - Giorni di stipendio bruciati: spese evitabili e abbonamenti "da disdire" ÷ (stipendio nominale ÷ giorni lavorativi del mese), in decimi.
 - Verdetto: variazione netta del Fondo nel mese contro quanto serve per l'obiettivo e contro il piano debiti confermato.
 - Leve: disdire gli abbonamenti segnati, eliminare le spese evitabili, dimezzare "Fuori casa & Svago" non evitabile; senza doppi conteggi; per ognuna euro/anno e mesi prima senza debiti.
+
+## 20. Fase 3: interfaccia, widget, notifiche e sicurezza
+
+**Struttura dell'app**
+- `AppContainer` (DI manuale) espone il database, i servizi di `domain/` e `dataChanges`, il flusso delle invalidazioni Room: ogni schermata e il widget si ricalcolano dopo qualsiasi scrittura, senza che i repository debbano avvisare.
+- Le schermate leggono con `rememberLive` (si ferma quando l'app va in background) e scrivono con `Actions.run`, che esegue nello scope dell'app e mostra l'esito in una snackbar. Una scrittura non si perde se si cambia schermata.
+- Navigazione con Navigation 3: una pila di destinazioni tipizzate. Widget e notifiche aprono l'app con intent espliciti (`DeepLinks`), mai con schemi URL pubblici.
+- Impostazioni del dispositivo (tema, blocco, PIN, privacy del widget, ora della notifica, ultimo backup) in DataStore, fuori dal backup.
+
+**Schermate**: Dashboard, Movimenti (ricerca e filtri), inserimento rapido, Debiti & Fondo (con form del finanziamento e simulatore), Dura Realtà e Muro degli Errori, Centro Avvisi (azioni Segna come pagato, Posticipa, Salta), elenco e form di abbonamenti e scadenze, Stipendio e quota fissa (cascata dal vivo, correzione del giorno di paga, rettifica del mese, tre scenari), Obiettivo, Impostazioni, Categorie, Backup e ripristino.
+
+**Widget realizzati** (`SizeMode.Exact`: il contenuto si adatta alla dimensione reale)
+- Compatto: disponibile reale con colore di salute, al giorno e giorni allo stipendio, badge degli avvisi, prossima scadenza, `+ Spesa`.
+- Esteso: in più "Soldi già prenotati" a 7 e 30 giorni colorati per copertura, Fondo, debito totale e fino a 3 scadenze (4 se il widget è alto almeno 220 dp).
+- I dati si caricano prima di disegnare e poi seguono `dataChanges` e le impostazioni; aggiornamento immediato dopo ogni modifica (raggruppato in 500 ms) e a mezzanotte.
+
+**Notifiche** (una sola al giorno per tipo, all'ora scelta, predefinita 09:00)
+- Scadenze nei giorni chiave: il giorno del preavviso (della voce o predefinito), 3 giorni prima, il giorno prima, il giorno stesso e il giorno dopo se non è ancora pagata. Con una sola scadenza il tocco apre quell'avviso.
+- Stipendio da inserire: il giorno di paga e 1, 3 e 7 giorni dopo, finché non è registrato.
+- Promemoria backup il primo del mese se l'ultimo è più vecchio di 30 giorni.
+- Visibilità privata: sulla schermata di blocco compare solo una versione senza importi.
+
+**Addebiti automatici** (`AutoPostService`, all'avvio e nel lavoro giornaliero)
+- Per abbonamenti e scadenze in modalità automatica, e per i finanziamenti con addebito automatico, registra le ricorrenze arrivate a scadenza con la stessa transazione di "Segna come pagato": una volta sola, anche se il lavoro gira più volte.
+- Non ricostruisce mai lo storico: parte dalla data di creazione della voce (per i finanziamenti, dalle rate non già pagate prima del tracciamento).
+
+**Copertura dei soldi prenotati**: lo scoperto è la parte del prenotato che il saldo positivo non copre. Con saldo negativo è tutto il prenotato; senza niente di prenotato non c'è scoperto, nemmeno con il saldo sotto zero.
+
+**Stipendio inserito in ritardo**: il movimento vale dal giorno di paga, così stipendio e quota fissa cadono nel periodo giusto.
+
+**Blocco app**
+- Biometria o blocco schermo del telefono, oppure PIN dedicato da 4 a 8 cifre salvato solo come PBKDF2-HMAC-SHA256 (120.000 iterazioni, sale casuale), verificato fuori dal thread della UI. Dopo 5 tentativi errati, attesa di 30 secondi.
+- Si blocca dopo il tempo scelto in background (subito, 30 s, 1 min, 5 min). Selettori di file e impostazioni di sistema aperti dall'app hanno 10 secondi di tolleranza, così tornando non si chiede di nuovo lo sblocco.
+- L'inserimento rapido dal widget e dalla scorciatoia può restare libero: non mostra saldi. `QuickAddActivity` non è esportata; la scorciatoia statica la apre con un intent esplicito.
+- Schermo protetto (`FLAG_SECURE`) facoltativo; importi del widget nascosti a richiesta o in automatico con il blocco attivo.
+
+**Lavoro in background**: catene WorkManager a esecuzione singola che si riprogrammano da sole (`KEEP` all'avvio, `REPLACE` quando cambia l'ora, `APPEND_OR_REPLACE` dal lavoro stesso). Nessun vincolo di rete.
+
+**Permessi**: `POST_NOTIFICATIONS` e `USE_BIOMETRIC` (con `USE_FINGERPRINT`, aggiunto dalla libreria per i telefoni più vecchi), più quelli che WorkManager e Glance aggiungono da soli (`WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE`). Nessun permesso di rete: `ACCESS_NETWORK_STATE`, portato da WorkManager, è rimosso dal manifest. `INTERNET` arriverà solo con il controllo aggiornamenti della Fase 4.
+
+**Rimandato alla Fase 4**: controllo aggiornamenti da GitHub Releases, firma dell'APK, verifica di widget, scorciatoia e notifiche su un telefono reale.

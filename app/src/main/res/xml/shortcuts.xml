@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scorciatoia statica: pressione lunga sull'icona → "Nuova spesa". -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_new_expense_short"
+        android:shortcutLongLabel="@string/shortcut_new_expense_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="it.alessiobassetto.expenses"
+            android:targetClass="it.alessiobassetto.expenses.ui.quickadd.QuickAddActivity" />
+    </shortcut>
+</shortcuts>
