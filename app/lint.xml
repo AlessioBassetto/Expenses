@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!--
+        Con minSdk 26 il lint suggerisce di rinominare mipmap-anydpi-v26 in mipmap-anydpi,
+        ma con AGP 9.5 l'icona adattiva in mipmap-anydpi non viene impacchettata
+        (resource mipmap/ic_launcher not found). Si resta su -v26.
+    -->
+    <issue id="ObsoleteSdkInt">
+        <ignore path="src/main/res/mipmap-anydpi-v26" />
+    </issue>
+</lint>
