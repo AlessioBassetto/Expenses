@@ -8,6 +8,7 @@ import it.alessiobassetto.expenses.data.db.entity.PaymentOccurrenceEntity
 import it.alessiobassetto.expenses.data.db.entity.SalaryMonthEntity
 import it.alessiobassetto.expenses.data.db.entity.SavingsGoalEntity
 import it.alessiobassetto.expenses.data.db.entity.ScheduledPaymentEntity
+import it.alessiobassetto.expenses.engine.calendar.ItalianCalendar
 import it.alessiobassetto.expenses.engine.model.OccurrenceStatus
 import it.alessiobassetto.expenses.engine.model.ScheduledKind
 import it.alessiobassetto.expenses.engine.money.AmountInput
@@ -129,6 +130,9 @@ object DataRules {
         }
         if (range != null && s.value.toLongOrNull()?.let { it in range } != true) {
             add("Valore non valido per l'impostazione ${s.key}: \"${s.value}\"")
+        }
+        if (s.key == SettingKeys.PATRON_DAY && ItalianCalendar.parsePatronDay(s.value) == null) {
+            add("Giorno del patrono non valido: usa MM-GG, per esempio 06-29")
         }
     }
 

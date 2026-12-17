@@ -64,6 +64,19 @@ interface PaymentOccurrenceDao {
     @Query("SELECT * FROM payment_occurrences WHERE movement_id = :movementId")
     suspend fun getByMovement(movementId: Long): PaymentOccurrenceEntity?
 
+    @Query("SELECT * FROM payment_occurrences WHERE external_loan_id = :externalLoanId ORDER BY due_date")
+    suspend fun getAllForLoan(externalLoanId: Long): List<PaymentOccurrenceEntity>
+
+    /** Tutte le ricorrenze chiuse, con l'importo effettivamente pagato. */
+    @Query(
+        """
+        SELECT o.*, m.amount_cents AS paid_amount_cents
+        FROM payment_occurrences o LEFT JOIN movements m ON m.id = o.movement_id
+        ORDER BY o.due_date, o.id
+        """,
+    )
+    suspend fun getAllWithAmounts(): List<OccurrenceWithAmount>
+
     @Insert
     suspend fun insert(item: PaymentOccurrenceEntity): Long
 
@@ -91,6 +104,9 @@ interface SalaryMonthDao {
 
     @Query("SELECT * FROM salary_months ORDER BY year_month")
     suspend fun getAll(): List<SalaryMonthEntity>
+
+    @Query("SELECT * FROM salary_months WHERE payday_override IS NOT NULL")
+    suspend fun getPaydayOverrides(): List<SalaryMonthEntity>
 
     @Upsert
     suspend fun upsert(month: SalaryMonthEntity)

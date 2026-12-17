@@ -5,6 +5,8 @@ import it.alessiobassetto.expenses.data.db.AppDatabase
 import it.alessiobassetto.expenses.data.db.entity.ExternalLoanEntity
 import it.alessiobassetto.expenses.data.db.entity.PaymentOccurrenceEntity
 import it.alessiobassetto.expenses.data.db.entity.ScheduledPaymentEntity
+import it.alessiobassetto.expenses.domain.installmentRule
+import it.alessiobassetto.expenses.domain.rule
 import it.alessiobassetto.expenses.engine.model.LoanPaymentType
 import it.alessiobassetto.expenses.engine.model.OccurrenceStatus
 import it.alessiobassetto.expenses.engine.model.PaymentMethod
@@ -117,13 +119,15 @@ class PaymentOccurrenceRepository(
             }
             is OccurrenceSource.Loan -> {
                 val loan = requireLoan(source.id, dueDate)
-                ledger.recordLoanPayment(
+                // Il registro chiude la rata nella stessa transazione.
+                return@withTransaction ledger.recordLoanPayment(
                     loanId = loan.id,
                     amount = amount ?: Money(loan.installmentCents),
                     type = LoanPaymentType.INSTALLMENT,
                     note = note ?: "Rata ${loan.name}",
                     paymentMethod = paymentMethod,
                     occurredAt = occurredAt,
+                    dueDate = dueDate,
                 )
             }
         }
@@ -178,19 +182,25 @@ class PaymentOccurrenceRepository(
         }
     }
 
-    /** La corrispondenza esatta con il calendario delle ricorrenze la verifica il motore. */
+    /** La data deve essere una ricorrenza vera della regola attuale (es. il 30/11 per un addebito il 31). */
     private suspend fun requireScheduled(id: Long, dueDate: LocalDate): ScheduledPaymentEntity {
         val item = scheduled.getById(id) ?: throw NotFoundException("Scadenza #$id")
         if (dueDate < item.startDate || (item.endDate != null && dueDate > item.endDate)) {
             throw InvalidDataException(listOf("Il ${ItalianFormat.date(dueDate)} è fuori dal periodo di \"${item.name}\""))
         }
+        if (!item.rule().isOccurrence(dueDate)) {
+            throw InvalidDataException(listOf("Il ${ItalianFormat.date(dueDate)} non è una scadenza di \"${item.name}\""))
+        }
         return item
     }
 
+    /** La data deve essere una rata del piano, successiva a quelle pagate prima di usare l'app. */
     private suspend fun requireLoan(id: Long, dueDate: LocalDate): ExternalLoanEntity {
         val loan = loans.getById(id) ?: throw NotFoundException("Finanziamento #$id")
-        if (dueDate < loan.firstDueDate) {
-            throw InvalidDataException(listOf("Il ${ItalianFormat.date(dueDate)} precede la prima rata di \"${loan.name}\""))
+        val index = loan.installmentRule().indexOf(dueDate)
+            ?: throw InvalidDataException(listOf("Il ${ItalianFormat.date(dueDate)} non è una rata di \"${loan.name}\""))
+        if (index < loan.paidBeforeTracking) {
+            throw InvalidDataException(listOf("La rata del ${ItalianFormat.date(dueDate)} risulta pagata prima di usare l'app"))
         }
         return loan
     }

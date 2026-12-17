@@ -9,6 +9,7 @@ import it.alessiobassetto.expenses.data.db.entity.ExternalLoanWithPayments
 import it.alessiobassetto.expenses.data.db.entity.InternalLoanEntity
 import it.alessiobassetto.expenses.data.db.entity.InternalLoanWithRepayments
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 private const val INTERNAL_WITH_REPAID = """
     SELECT l.*, COALESCE((
@@ -34,6 +35,9 @@ interface InternalLoanDao {
 
     @Query("$INTERNAL_WITH_REPAID WHERE l.id = :id")
     suspend fun getWithRepayments(id: Long): InternalLoanWithRepayments?
+
+    @Query("$INTERNAL_WITH_REPAID ORDER BY l.opened_on, l.id")
+    suspend fun getAllWithRepayments(): List<InternalLoanWithRepayments>
 
     /** Totale ancora da reintegrare nel Fondo. */
     @Query(OUTSTANDING_SQL)
@@ -83,6 +87,18 @@ interface ExternalLoanDao {
 
     @Query("$EXTERNAL_WITH_PAYMENTS WHERE l.id = :id")
     suspend fun getWithPayments(id: Long): ExternalLoanWithPayments?
+
+    @Query("$EXTERNAL_WITH_PAYMENTS WHERE l.status = 'ACTIVE' ORDER BY l.id")
+    suspend fun getActiveWithPayments(): List<ExternalLoanWithPayments>
+
+    /** Versamenti extra successivi a una data (per il debito residuo da estratto conto). */
+    @Query(
+        """
+        SELECT COALESCE(SUM(amount_cents), 0) FROM movements
+        WHERE external_loan_id = :loanId AND loan_payment_type = 'EXTRA' AND local_date > :after
+        """,
+    )
+    suspend fun extrasAfter(loanId: Long, after: LocalDate): Long
 
     @Query("SELECT * FROM external_loans WHERE id = :id")
     suspend fun getById(id: Long): ExternalLoanEntity?

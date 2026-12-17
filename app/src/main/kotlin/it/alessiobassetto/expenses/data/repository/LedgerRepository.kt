@@ -2,16 +2,23 @@ package it.alessiobassetto.expenses.data.repository
 
 import androidx.room.withTransaction
 import it.alessiobassetto.expenses.data.db.AppDatabase
+import it.alessiobassetto.expenses.data.db.entity.ExternalLoanEntity
 import it.alessiobassetto.expenses.data.db.entity.InternalLoanEntity
 import it.alessiobassetto.expenses.data.db.entity.MovementEntity
+import it.alessiobassetto.expenses.data.db.entity.PaymentOccurrenceEntity
+import it.alessiobassetto.expenses.domain.installmentRule
+import it.alessiobassetto.expenses.domain.resolved
 import it.alessiobassetto.expenses.engine.ledger.InvalidMovementException
 import it.alessiobassetto.expenses.engine.ledger.MovementRules
 import it.alessiobassetto.expenses.engine.model.IncomeType
 import it.alessiobassetto.expenses.engine.model.LoanPaymentType
 import it.alessiobassetto.expenses.engine.model.MovementKind
+import it.alessiobassetto.expenses.engine.model.OccurrenceStatus
 import it.alessiobassetto.expenses.engine.model.PaymentMethod
 import it.alessiobassetto.expenses.engine.model.Pot
+import it.alessiobassetto.expenses.engine.money.ItalianFormat
 import it.alessiobassetto.expenses.engine.money.Money
+import it.alessiobassetto.expenses.engine.schedule.Occurrences
 import it.alessiobassetto.expenses.engine.text.SearchText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -92,7 +99,11 @@ class LedgerRepository(
         return insert(base.copy(toPot = Pot.AVAILABLE, incomeType = type, salaryYearMonth = month))
     }
 
-    /** Pagamento di un finanziamento esterno: rata o versamento extra. */
+    /**
+     * Pagamento di un finanziamento esterno: rata o versamento extra.
+     * Una rata chiude sempre una ricorrenza del piano: quella di [dueDate] o, se manca, la prima
+     * ancora da pagare. Così Centro Avvisi e riepilogo del finanziamento non possono divergere.
+     */
     suspend fun recordLoanPayment(
         loanId: Long,
         amount: Money,
@@ -100,9 +111,14 @@ class LedgerRepository(
         note: String = "",
         paymentMethod: PaymentMethod? = null,
         occurredAt: Instant = now(),
+        dueDate: LocalDate? = null,
     ): Long = db.withTransaction {
         val loan = externalLoans.getById(loanId) ?: throw NotFoundException("Finanziamento #$loanId")
-        insert(
+        if (type != LoanPaymentType.INSTALLMENT && dueDate != null) {
+            throw InvalidDataException(listOf("Solo una rata ha una data di scadenza"))
+        }
+        val installment = if (type == LoanPaymentType.INSTALLMENT) resolveInstallment(loan, dueDate) else null
+        val movementId = insert(
             draft(MovementKind.EXPENSE, amount, occurredAt, note).copy(
                 fromPot = Pot.AVAILABLE,
                 categoryId = loan.categoryId,
@@ -111,6 +127,21 @@ class LedgerRepository(
                 loanPaymentType = type,
             ),
         )
+        if (installment != null) {
+            val (due, existing) = installment
+            val row = PaymentOccurrenceEntity(
+                id = existing?.id ?: 0,
+                externalLoanId = loanId,
+                dueDate = due,
+                status = OccurrenceStatus.PAID,
+                postponedTo = existing?.postponedTo,
+                movementId = movementId,
+                resolvedAt = now(),
+            )
+            requireValid(DataRules.occurrence(row))
+            if (existing == null) occurrences.insert(row) else occurrences.update(row)
+        }
+        movementId
     }
 
     // ---------- Fondo Risparmio ----------
@@ -226,13 +257,10 @@ class LedgerRepository(
         if (existing.internalLoanId != null && isDrawOf(existing) != isDrawOf(movement)) {
             throw ConflictException("Un prelievo dal Fondo non può diventare un reintegro, né il contrario")
         }
-        val paysOccurrence = occurrences.getByMovement(existing.id) != null
-        if (paysOccurrence && (
-                existing.scheduledPaymentId != movement.scheduledPaymentId ||
-                    existing.externalLoanId != movement.externalLoanId ||
-                    existing.loanPaymentType != movement.loanPaymentType
-                )
-        ) {
+        if (existing.externalLoanId != movement.externalLoanId || existing.loanPaymentType != movement.loanPaymentType) {
+            throw ConflictException("Il collegamento a un finanziamento non si può cambiare: cancella il pagamento e registralo di nuovo")
+        }
+        if (existing.scheduledPaymentId != movement.scheduledPaymentId && occurrences.getByMovement(existing.id) != null) {
             throw ConflictException("Questo movimento paga una scadenza: il collegamento non si può cambiare")
         }
         val quotaMonth = movement.salaryYearMonth?.takeIf { MovementRules.isFixedSavings(movement.shape()) }
@@ -284,6 +312,35 @@ class LedgerRepository(
     }
 
     // ---------- Interni ----------
+
+    /**
+     * Rata da chiudere con il pagamento: [dueDate] se indicata (deve essere una rata del piano non
+     * ancora pagata), altrimenti la prima ancora aperta. Restituisce la data e la riga già esistente
+     * (saltata o posticipata), da aggiornare.
+     */
+    private suspend fun resolveInstallment(
+        loan: ExternalLoanEntity,
+        dueDate: LocalDate?,
+    ): Pair<LocalDate, PaymentOccurrenceEntity?> {
+        val rows = occurrences.getAllForLoan(loan.id)
+        val rule = loan.installmentRule()
+        val due = if (dueDate != null) {
+            val index = rule.indexOf(dueDate)
+                ?: throw InvalidDataException(listOf("Il ${ItalianFormat.date(dueDate)} non è una rata di \"${loan.name}\""))
+            if (index < loan.paidBeforeTracking) {
+                throw ConflictException("La rata del ${ItalianFormat.date(dueDate)} risulta pagata prima di usare l'app")
+            }
+            dueDate
+        } else {
+            Occurrences.firstOpenInstallment(rule, loan.paidBeforeTracking, rows.map { it.resolved() })
+                ?: throw ConflictException("Tutte le rate di \"${loan.name}\" risultano già pagate")
+        }
+        val existing = rows.firstOrNull { it.dueDate == due }
+        if (existing?.status == OccurrenceStatus.PAID) {
+            throw ConflictException("La rata del ${ItalianFormat.date(due)} risulta già pagata")
+        }
+        return due to existing
+    }
 
     private suspend fun borrowInTransaction(
         amount: Money,

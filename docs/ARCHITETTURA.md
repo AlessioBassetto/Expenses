@@ -6,8 +6,8 @@
 
 | Elemento | Stato |
 |---|---|
-| Repository `AlessioBassetto/Expenses` | **Pubblico**, vuoto (nessun commit) |
-| Codice locale | Fase 1 completata sui requisiti della revisione 1, non ancora committata. 115 test verdi, lint pulito |
+| Repository `AlessioBassetto/Expenses` | **Pubblico**, ancora vuoto: il commit delle fasi 0–1 esiste solo in locale |
+| Codice locale | Fasi 0–1 committate in locale. Fase 2 (motore finanziario, §19) completata, da committare |
 | Schema del database | Versione 1, mai installata su nessun telefono: si può modificare direttamente, **senza migrazioni** |
 | Toolchain | Android Studio con JDK 25, SDK platform 37.0 e 37.2, build-tools 36, adb, emulatore API 37 |
 
@@ -38,19 +38,19 @@ Expenses/
 │       ├── model/              # enum del dominio                          [Fase 1 ✓]
 │       ├── ledger/             # regole dei movimenti, prestiti interni    [Fase 1 ✓]
 │       ├── text/               # normalizzazione per la ricerca            [Fase 1 ✓]
-│       ├── calendar/           # Pasqua, festività, giorni lavorativi, giorno di paga
-│       ├── schedule/           # regole di ricorrenza → ricorrenze aperte
-│       ├── alerts/             # aggregatore avvisi, urgenza, copertura ("soldi prenotati")
-│       ├── salary/             # cascata stipendio, quota fissa, sostenibilità, 3 scenari
-│       ├── debt/               # ammortamento, tasso implicito, simulatore estinzione
-│       ├── goal/               # obiettivo: quota fissa basta? quanto manca al mese/settimana/giorno
-│       ├── budget/             # disponibile reale, giornaliero, istantanea per il widget
-│       └── reality/            # Dura Realtà
+│       ├── calendar/           # Pasqua, festività, giorni lavorativi, giorno di paga  [Fase 2 ✓]
+│       ├── schedule/           # regole di ricorrenza → ricorrenze aperte              [Fase 2 ✓]
+│       ├── alerts/             # aggregatore avvisi, urgenza, copertura ("soldi prenotati") [Fase 2 ✓]
+│       ├── salary/             # cascata stipendio, quota fissa, sostenibilità, 3 scenari [Fase 2 ✓]
+│       ├── debt/               # ammortamento, tasso implicito, simulatore estinzione  [Fase 2 ✓]
+│       ├── goal/               # obiettivo: quota fissa basta? quanto manca al mese/settimana/giorno [Fase 2 ✓]
+│       ├── budget/             # disponibile reale, giornaliero, istantanea per il widget [Fase 2 ✓]
+│       └── reality/            # Dura Realtà                                          [Fase 2 ✓]
 └── app/
     ├── schemas/                # schemi Room versionati
     └── src/main/kotlin/.../
         ├── data/               # db, repository, backup, prefs (DataStore)
-        ├── domain/             # use case: registra stipendio, risolvi avviso...
+        ├── domain/             # dati → motore: calendario, panoramica, Dura Realtà   [Fase 2 ✓]
         ├── notifications/      # DailyAlertsWorker, canali
         ├── widget/             # Glance: CompactWidget, ExtendedWidget, WidgetUpdater, MidnightWidgetWorker
         ├── security/           # blocco app, biometria, PIN
@@ -328,3 +328,34 @@ Lo schema non è mai stato installato, quindi resta alla versione 1 senza migraz
 7. Una sola notifica raggruppata al giorno, all'ora scelta.
 8. Quota fissa trasferita al Fondo alla conferma dello stipendio, dopo aver mostrato cascata ed eventuale avviso di sostenibilità.
 9. `applicationId` `it.alessiobassetto.expenses`, `minSdk 26`, DI manuale, database non cifrato con backup cifrabile, inserimento rapido senza sblocco attivo di default.
+
+## 19. Fase 2: regole del motore finanziario
+
+Tutte nel modulo `:engine`, coperte da test. L'app le usa tramite `domain/` (`CalendarService`, `OverviewService`, `RealityService`), che leggono il database e non scrivono mai.
+
+**Calendario e stipendio**
+- Pasqua con l'algoritmo di Meeus/Jones/Butcher; giorno di paga = ultimo giorno lavorativo, salvo correzione del mese. Patrono nel formato `MM-GG`, validato al salvataggio.
+- Cascata: stipendio + extra − quota fissa − impegni del periodo = disponibile per vivere (al giorno e alla settimana per difetto). Se quota + impegni superano lo stipendio: avviso con l'ammanco e la quota massima sostenibile.
+- Piano extra recupero debiti: margine = disponibile per vivere − spesa variabile media degli ultimi 3 periodi completi (solo periodi iniziati dopo la prima spesa registrata; senza storico nessun extra). *Aggressivo* 90 % del margine sui debiti; *Equilibrato* 60 %, due terzi debiti e un terzo risparmio; *Minimo sostenibile* 30 % sui debiti. Ordine: prima il reintegro del Fondo, poi il finanziamento con il tasso più alto.
+
+**Ricorrenze e avvisi**
+- Addebito il 31 → ultimo giorno nei mesi più corti; il giorno abituale (`anchor_day`) può differire dalla prima data.
+- Urgenza: rosso se scaduto o oggi, ambra intenso entro 3 giorni, ambra entro il preavviso (predefinito **7 giorni**).
+- "Segna pagato", "Salta" e "Posticipa" accettano solo date vere della regola attuale. Le ricorrenze già chiuse restano come storico anche se la regola cambia: il backup non le ricontrolla sulla regola.
+- **Ogni rata registrata chiude una ricorrenza del piano**: quella indicata o la prima ancora aperta. Così Centro Avvisi e riepilogo del finanziamento non possono divergere. Il collegamento di un pagamento a un finanziamento (e rata/extra) non si cambia: si cancella e si registra di nuovo.
+
+**Debiti**
+- Ammortamento alla francese; se il TAN manca, tasso implicito ricavato da importo, rata e numero di rate.
+- Capitale residuo (quanto serve oggi per chiudere) separato dal costo residuo (quanto pagherai ancora con le rate). Il residuo da estratto conto ha la precedenza sulla stima.
+- Simulatore di estinzione anticipata: mesi e interessi risparmiati, penale limitata all'1 % se mancano più di 12 mesi, allo 0,5 % altrimenti.
+
+**Obiettivo e budget**
+- L'obiettivo conta la quota fissa una volta sola: dice se basta da sola entro la scadenza, altrimenti l'extra al mese, alla settimana e al giorno (arrotondato per eccesso). Avanzamento sul saldo reale del Fondo, con i prestiti interni mostrati a parte.
+- Colore del disponibile: rosso sotto zero, ambra se più lento del ritmo previsto dal disponibile per vivere, verde altrimenti.
+
+**Dura Realtà**
+- Classifiche, micro-spese e leve sugli ultimi 90 giorni (mai prima della prima spesa); giorni bruciati e verdetto sul mese di calendario.
+- Micro-spese: fino a 10 € (modificabile), almeno 3 volte, raggruppate per nota; proiezione annua = totale × 365 ÷ giorni analizzati.
+- Giorni di stipendio bruciati: spese evitabili e abbonamenti "da disdire" ÷ (stipendio nominale ÷ giorni lavorativi del mese), in decimi.
+- Verdetto: variazione netta del Fondo nel mese contro quanto serve per l'obiettivo e contro il piano debiti confermato.
+- Leve: disdire gli abbonamenti segnati, eliminare le spese evitabili, dimezzare "Fuori casa & Svago" non evitabile; senza doppi conteggi; per ognuna euro/anno e mesi prima senza debiti.

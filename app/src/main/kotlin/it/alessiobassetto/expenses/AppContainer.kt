@@ -12,6 +12,9 @@ import it.alessiobassetto.expenses.data.repository.SalaryRepository
 import it.alessiobassetto.expenses.data.repository.SavingsGoalRepository
 import it.alessiobassetto.expenses.data.repository.ScheduledPaymentRepository
 import it.alessiobassetto.expenses.data.repository.SettingsRepository
+import it.alessiobassetto.expenses.domain.CalendarService
+import it.alessiobassetto.expenses.domain.OverviewService
+import it.alessiobassetto.expenses.domain.RealityService
 import java.io.File
 import java.time.Clock
 
@@ -36,6 +39,9 @@ class AppContainer(
     val salary by lazy { SalaryRepository(database, ledger, settings, clock) }
     val savingsGoals by lazy { SavingsGoalRepository(database, clock) }
     val settings by lazy { SettingsRepository(database) }
+    val calendar by lazy { CalendarService(database, settings) }
+    val overview by lazy { OverviewService(database, ledger, salary, settings, calendar, clock) }
+    val reality by lazy { RealityService(database, overview, salary, settings, calendar) }
 
     val backup by lazy {
         BackupManager(
