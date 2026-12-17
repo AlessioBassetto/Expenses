@@ -59,7 +59,6 @@ import it.alessiobassetto.expenses.ui.nav.BackupRoute
 import it.alessiobassetto.expenses.ui.nav.CategoriesRoute
 import it.alessiobassetto.expenses.ui.nav.LocalNav
 import it.alessiobassetto.expenses.ui.nav.SalaryRoute
-import it.alessiobassetto.expenses.ui.nav.UpdatesRoute
 import it.alessiobassetto.expenses.widget.WidgetUpdater
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -280,20 +279,12 @@ fun SettingsScreen() {
                         d.lastBackupAtMillis?.let { "Ultimo backup: " + Fmt.dateTime(Instant.ofEpochMilli(it)) } ?: "Nessun backup fatto finora",
                         "💾",
                     ) { nav.go(BackupRoute) }
-                    NavRow(
-                        "Aggiornamenti",
-                        if (d.autoUpdateCheck) "Controllo settimanale attivo" else "Controllo solo quando lo chiedi",
-                        "🔄",
-                    ) { nav.go(UpdatesRoute) }
                 }
             }
             item {
                 SectionCard {
                     LabelValue("Versione", BuildConfig.VERSION_NAME)
-                    Muted(
-                        "Tutti i dati restano su questo telefono: niente cloud, niente server, niente analytics. " +
-                            "L'app si collega a internet solo per controllare gli aggiornamenti su GitHub, quando lo chiedi tu.",
-                    )
+                    Muted("Tutti i dati restano su questo telefono: niente cloud, niente server, niente analytics, nessun permesso di rete.")
                 }
             }
         }

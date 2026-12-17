@@ -19,15 +19,15 @@ object Notifications {
     const val CHANNEL_DEADLINES = "deadlines"
     const val CHANNEL_SALARY = "salary"
     const val CHANNEL_BACKUP = "backup"
-    const val CHANNEL_UPDATES = "updates"
 
     const val ID_DEADLINES = 1001
     const val ID_SALARY = 1002
     const val ID_BACKUP = 1003
-    const val ID_UPDATE = 1004
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        // Canale della 0.1.0 di prova con il controllo aggiornamenti, poi tolto: non deve restare nelle impostazioni.
+        manager.deleteNotificationChannel("updates")
         manager.createNotificationChannels(
             listOf(
                 NotificationChannel(CHANNEL_DEADLINES, "Scadenze", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -38,9 +38,6 @@ object Notifications {
                 },
                 NotificationChannel(CHANNEL_BACKUP, "Backup", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Promemoria mensile per salvare un backup"
-                },
-                NotificationChannel(CHANNEL_UPDATES, "Aggiornamenti", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Nuova versione trovata dal controllo settimanale, se l'hai attivato"
                 },
             ),
         )

@@ -165,7 +165,7 @@ class SavingsGoalRepository(private val db: AppDatabase, private val clock: Cloc
 
 /**
  * Chiavi delle impostazioni che descrivono le tue finanze: stanno nel database e quindi nel backup.
- * Quelle del solo dispositivo (tema, blocco, privacy del widget, aggiornamenti) vanno in DataStore.
+ * Quelle del solo dispositivo (tema, blocco, privacy del widget, notifiche) vanno in DataStore.
  */
 object SettingKeys {
     /** Uscita fissa di risparmio mensile, in centesimi. */

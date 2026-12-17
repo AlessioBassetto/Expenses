@@ -34,6 +34,8 @@ object BackgroundWork {
         container.appScope.launch {
             val hour = notifyHour(container)
             enqueue(app, hour, ExistingWorkPolicy.KEEP)
+            // Residuo della 0.1.0 di prova con il controllo aggiornamenti: il lavoro non esiste più.
+            WorkManager.getInstance(app).cancelUniqueWork("update-check")
             runCatching { container.autoPost.run() }.onFailure { Log.w(TAG, "Addebiti automatici non riusciti", it) }
         }
     }

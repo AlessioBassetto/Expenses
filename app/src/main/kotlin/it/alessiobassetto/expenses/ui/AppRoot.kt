@@ -47,7 +47,6 @@ import it.alessiobassetto.expenses.ui.movements.MovementEditScreen
 import it.alessiobassetto.expenses.ui.movements.MovementsScreen
 import it.alessiobassetto.expenses.ui.nav.AlertsRoute
 import it.alessiobassetto.expenses.ui.nav.BackupRoute
-import it.alessiobassetto.expenses.ui.nav.UpdatesRoute
 import it.alessiobassetto.expenses.ui.nav.CategoriesRoute
 import it.alessiobassetto.expenses.ui.nav.DashboardRoute
 import it.alessiobassetto.expenses.ui.nav.DebtsRoute
@@ -70,7 +69,6 @@ import it.alessiobassetto.expenses.ui.salary.SalaryScreen
 import it.alessiobassetto.expenses.ui.scheduled.ScheduledFormScreen
 import it.alessiobassetto.expenses.ui.scheduled.ScheduledListScreen
 import it.alessiobassetto.expenses.ui.settings.BackupScreen
-import it.alessiobassetto.expenses.ui.settings.UpdatesScreen
 import it.alessiobassetto.expenses.ui.settings.CategoriesScreen
 import it.alessiobassetto.expenses.ui.settings.SettingsScreen
 
@@ -99,7 +97,6 @@ fun AppRoot(backStack: NavBackStack<NavKey>) {
             entry<MistakeWallRoute> { MistakeWallScreen() }
             entry<CategoriesRoute> { CategoriesScreen() }
             entry<BackupRoute> { BackupScreen() }
-            entry<UpdatesRoute> { UpdatesScreen() }
         },
     )
 }

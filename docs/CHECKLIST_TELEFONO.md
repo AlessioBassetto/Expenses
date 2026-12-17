@@ -1,7 +1,7 @@
 # Checklist di prova sul telefono
 
-Da fare con la **build di release firmata** installata sul telefono vero: è quella ottimizzata da R8 e
-l'unica che può ricevere aggiornamenti. Spunta le voci man mano; se qualcosa non torna, annota cosa hai fatto,
+Da fare con l'APK di release (`app-release.apk`, vedi README) installato sul telefono vero: è la versione
+ottimizzata che userai davvero. Spunta le voci man mano; se qualcosa non torna, annota cosa hai fatto,
 cosa ti aspettavi e cosa è successo.
 
 Consiglio: prima di iniziare scegli in Impostazioni → Notifiche il primo orario ancora da venire tra quelli
@@ -12,7 +12,7 @@ proposti (7, 8, 9, 12, 18, 20), così le prove delle notifiche arrivano in giorn
 - [ ] L'APK si installa; icona e nome "Expenses"; si apre in tema scuro senza lampi bianchi.
 - [ ] Android 13+: all'avvio chiede il permesso per le notifiche. Negandolo l'app funziona comunque.
 - [ ] Impostazioni → Versione mostra la versione attesa.
-- [ ] Con il controllo aggiornamenti spento, Impostazioni di Android → App → Expenses → Utilizzo dati: 0 B.
+- [ ] Impostazioni di Android → App → Expenses → Utilizzo dati: 0 B (l'app non ha accesso a internet).
 
 ## 2. Uso di base
 
@@ -69,14 +69,8 @@ proposti (7, 8, 9, 12, 18, 20), così le prove delle notifiche arrivano in giorn
 - [ ] Ripristino con la passphrase giusta: riepilogo, conferma, dati tornati identici.
 - [ ] Il primo del mese, senza backup da oltre 30 giorni, arriva il promemoria.
 
-## 8. Aggiornamenti
+## 8. Aggiornamento
 
-- [ ] Impostazioni → Aggiornamenti: controllo settimanale spento, "Ultimo controllo: mai".
-- [ ] "Controlla aggiornamenti" in modalità aereo: "Nessuna connessione con GitHub…".
-- [ ] Senza release pubblicate: "Sul repository non c'è ancora nessuna release pubblicata".
-- [ ] Pubblicata una versione più nuova (vedi README): compare "Disponibile la versione …" con le novità.
-- [ ] Al primo tentativo chiede "Consenti l'installazione": il permesso si concede e si torna nell'app.
-- [ ] "Scarica e installa": barra di avanzamento, poi la finestra di conferma di Android.
-- [ ] Confermato, l'app si riapre aggiornata (Impostazioni → Versione) e **tutti i dati sono ancora lì**.
-- [ ] Con la build di debug installata, l'aggiornamento viene fermato con il messaggio sulla chiave diversa.
-- [ ] Controllo settimanale acceso: alla versione nuova arriva una sola notifica, non una a settimana.
+- [ ] Alzata la versione in `gradle.properties`, il nuovo APK si installa sopra il vecchio.
+- [ ] Dopo l'installazione Impostazioni → Versione mostra la versione nuova e **tutti i dati sono ancora lì**.
+- [ ] Widget e notifiche continuano a funzionare senza riaprire nulla.
